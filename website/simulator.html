@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#07111f" />
+  <title>VoltCity | 3D Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./simulator.css" />
+  <!-- Same Three.js version as the existing dashboard (city3d.js) -->
+  <script type="importmap">
+  { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+  } }
+  </script>
+</head>
+<body>
+  <canvas id="scene" aria-label="VoltCity 3D city"></canvas>
+  <div id="labelLayer"></div>
+  <div id="hoverTip" class="hover-tip hidden"></div>
+
+  <header class="sim-top glass ui">
+    <a class="sim-brand" href="./index.html" title="กลับหน้า Dashboard"><span class="brand-icon">ϟ</span><span><b>VOLTCITY</b> SIMULATOR</span></a>
+    <div class="top-sep"></div>
+    <div class="pill" id="enginePill" title="สถานะ MIT App Inventor (ตรวจจาก systemStatus/lastHeartbeatAt)"><i></i><span>MIT Engine</span><b id="engineText">รอข้อมูล</b></div>
+    <div class="pill" id="firebasePill" title="การเชื่อมต่อ Firebase Realtime Database (.info/connected)"><i></i><span>Firebase</span><b id="firebaseText">กำลังเชื่อมต่อ</b></div>
+    <div class="sim-clock"><span class="eyebrow">SIMULATION TIME</span><b id="simTime">00:00:00</b><span id="simBadge" class="badge stopped">—</span></div>
+    <div class="chip" id="scenarioChip">Scenario: —</div>
+    <div class="chip" id="speedChip">×1</div>
+    <div class="energy-mini" title="พลังงานจาก energyManagement (MIT)">
+      <div class="energy-row"><span>City load</span><b id="eLoad">0.0 / 0 kW</b></div>
+      <div class="energy-track"><div id="eBar"></div></div>
+      <div class="energy-row small"><span id="eTotal">0.00 kWh</span><span id="eActive">0/12 charging</span></div>
+    </div>
+    <div class="top-right">
+      <button id="warnBtn" class="icon-btn warn hidden" title="ข้อมูลที่ต้องตรวจสอบ"><span>⚠</span><b id="warnCount">0</b></button>
+      <div class="user-chip"><div class="avatar">VC</div><div><b id="userEmail">—</b><small id="userRole">—</small></div></div>
+      <a class="btn ghost" href="./index.html">← Dashboard</a>
+      <button id="signOutBtn" class="btn ghost" title="ออกจากระบบ">ออก</button>
+    </div>
+  </header>
+
+  <aside class="sim-left glass ui" id="leftPanel">
+    <div class="tabs"><button class="tab active" data-tab="vehicles">ยานยนต์ <span id="vehCount">0</span></button><button class="tab" data-tab="stations">สถานี <span id="stCount">0</span></button></div>
+    <div class="list" id="vehicleList"></div>
+    <div class="list hidden" id="stationList"></div>
+    <div class="alerts-mini"><p class="eyebrow">ALERTS จาก MIT</p><div id="alertsMini"><p class="muted tiny">ไม่มีการแจ้งเตือน</p></div></div>
+  </aside>
+
+  <aside class="sim-right glass ui hidden" id="detailPanel">
+    <div class="detail-head"><div><p class="eyebrow" id="detailKind">DETAIL</p><h2 id="detailTitle">—</h2></div><button class="icon-btn" id="detailClose" title="ปิด (Esc)">✕</button></div>
+    <div id="detailBody"></div>
+  </aside>
+
+  <div class="sim-tools glass ui" id="tools">
+    <p class="eyebrow">CAMERA</p>
+    <button class="tool active" data-cam="orbit" title="Orbit — ลากเพื่อหมุน, คลิกขวาเพื่อแพน, ล้อเมาส์ซูม (1)">◎<span>Orbit</span></button>
+    <button class="tool" data-cam="free" title="Free camera — WASD/ลูกศร, Q/E ขึ้นลง, ลากเมาส์เพื่อมอง (2)">✈<span>Free</span></button>
+    <button class="tool" data-cam="ground" title="Ground view — มุมมองระดับถนน เดินด้วย WASD (3)">🚶<span>Ground</span></button>
+    <button class="tool" data-cam="top" title="Top-down view (4)">▣<span>Top</span></button>
+    <button class="tool" data-cam="follow" title="ติดตามรถที่เลือก (5) — Esc เพื่อออก">⌖<span>Follow</span></button>
+    <button class="tool" id="resetCam" title="Reset camera (0)">⟲<span>Reset</span></button>
+    <label class="speed-ctl" title="ความเร็วการเคลื่อนกล้อง (Shift = เร็วขึ้น 3 เท่า)"><span>ความเร็วกล้อง</span><input id="camSpeed" type="range" min="0.25" max="4" step="0.25" value="1"></label>
+    <p class="eyebrow">VIEW</p>
+    <button class="tool" id="nightBtn" title="สลับกลางวัน/กลางคืน (N)">☾<span>Night</span></button>
+    <button class="tool active" id="labelsBtn" title="แสดง/ซ่อนป้ายชื่อ (L)">⌗<span>Labels</span></button>
+    <button class="tool active" id="trafficBtn" title="รถสัญจรทั่วไป (ภาพประกอบเมือง ไม่ใช่ข้อมูลจาก Firebase)">🚗<span>Traffic</span></button>
+    <div class="quality" title="คุณภาพการแสดงผล"><button data-q="low">L</button><button data-q="medium" class="active">M</button><button data-q="high">H</button></div>
+    <button class="tool" id="hideUiBtn" title="ซ่อน UI (H)">◱<span>Hide UI</span></button>
+    <button class="tool" id="helpBtn" title="ปุ่มลัด">?<span>Help</span></button>
+    <div class="fps" id="fps">— fps</div>
+  </div>
+
+  <canvas id="minimap" class="glass ui" width="440" height="330" title="Mini map — คลิกเพื่อย้ายกล้อง"></canvas>
+
+  <footer class="sim-bottom glass ui">
+    <div class="ctrl-group">
+      <button class="cbtn primary" data-cmd="RESUME_SIMULATION" data-label="Start" title="เริ่ม Simulation (ส่ง RESUME_SIMULATION ให้ MIT)">▶ Start</button>
+      <button class="cbtn" data-cmd="PAUSE_SIMULATION" title="หยุดชั่วคราว">❚❚ Pause</button>
+      <button class="cbtn" data-cmd="RESUME_SIMULATION" data-label="Resume" title="ทำงานต่อ">↻ Resume</button>
+      <button class="cbtn" data-cmd="STOP_SIMULATION" title="หยุด Simulation">■ Stop</button>
+      <button class="cbtn danger" data-cmd="RESET_SIMULATION" title="Reset (MIT คงค่า Access และ Configuration)">⟲ Reset</button>
+    </div>
+    <div class="ctrl-group">
+      <span class="ctrl-label">Speed</span>
+      <div class="seg" id="speedSeg"><button data-speed="1">1×</button><button data-speed="10">10×</button><button data-speed="60">60×</button><button data-speed="300">300×</button></div>
+    </div>
+    <div class="ctrl-group">
+      <span class="ctrl-label">Scenario</span>
+      <select id="scenarioSelect"><option value="normal">NORMAL</option><option value="high_demand">HIGH_DEMAND</option><option value="grid_conservation">GRID_CONSERVATION</option></select>
+      <button class="cbtn" id="scenarioApply">ส่งคำขอ</button>
+    </div>
+    <div class="timeline">
+      <div class="timeline-top"><span id="tlTick">tick 0</span><span id="cmdStatus" class="muted">พร้อมส่งคำสั่ง</span></div>
+      <div class="timeline-track"><div id="tlDay"></div><i id="tlNow"></i></div>
+      <div class="timeline-scale"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+    </div>
+  </footer>
+
+  <div id="banner" class="banner hidden"></div>
+  <div id="warnPanel" class="warn-panel glass hidden"><div class="detail-head"><div><p class="eyebrow">DATA CHECK</p><h2>ข้อมูลที่ต้องตรวจสอบ</h2></div><button class="icon-btn" id="warnClose">✕</button></div><div id="warnList"></div></div>
+  <div id="toastHost" class="toast-host"></div>
+  <button id="showUiBtn" class="show-ui hidden" title="แสดง UI (H)">◱ แสดง UI</button>
+
+  <div id="helpModal" class="modal hidden"><div class="modal-card glass">
+    <div class="detail-head"><div><p class="eyebrow">CONTROLS</p><h2>การควบคุม Simulator</h2></div><button class="icon-btn" id="helpClose">✕</button></div>
+    <div class="help-grid">
+      <div><b>เมาส์ (Orbit / Top)</b><p>ลากซ้าย = หมุน · ลากขวา = แพน · ล้อ = ซูม</p></div>
+      <div><b>W A S D / ลูกศร</b><p>เคลื่อนกล้อง (ทุกโหมด) · Shift = เร็วขึ้น</p></div>
+      <div><b>Q / E</b><p>ลง / ขึ้น (Free camera)</p></div>
+      <div><b>คลิกวัตถุ</b><p>สถานี / หัวชาร์จ / รถ → เปิดแผงข้อมูล</p></div>
+      <div><b>ดับเบิลคลิก</b><p>รถ = ติดตาม · สถานี = มุมกล้องสถานี</p></div>
+      <div><b>1 2 3 4 5 0</b><p>Orbit · Free · Ground · Top · Follow · Reset</p></div>
+      <div><b>N / L / H</b><p>กลางคืน · ป้ายชื่อ · ซ่อน UI</p></div>
+      <div><b>Esc</b><p>ออกจาก Follow / ปิดแผง</p></div>
+    </div>
+    <p class="tiny muted">ตำแหน่งปลายทางของรถ (ช่องจอด / คิว / หัวชาร์จ) มาจากสถานะที่ MIT เขียนลง Firebase เท่านั้น ส่วนการวิ่งบนถนนระหว่างจุดเป็นภาพเคลื่อนไหวที่เว็บสร้างขึ้นเพื่อให้ดูต่อเนื่อง และไม่ถูกใช้ยืนยันผลใด ๆ ของ Simulation</p>
+  </div></div>
+
+  <div id="overlay" class="overlay">
+    <div class="overlay-card glass" id="loadingCard">
+      <div class="brand-big"><span class="brand-icon">ϟ</span><b>VOLTCITY</b> SIMULATOR</div>
+      <p id="loadingText">กำลังโหลดเครื่องมือ 3D…</p>
+      <div class="progress"><div id="loadingBar"></div></div>
+    </div>
+    <form class="overlay-card glass hidden" id="loginCard">
+      <div class="brand-big"><span class="brand-icon">ϟ</span><b>VOLTCITY</b> SIMULATOR</div>
+      <p class="muted">เข้าสู่ระบบด้วยบัญชี Firebase เดิมของ VoltCity</p>
+      <label for="emailInput">อีเมล</label><input id="emailInput" type="email" autocomplete="username" required />
+      <label for="passwordInput">รหัสผ่าน</label><input id="passwordInput" type="password" autocomplete="current-password" required />
+      <button class="cbtn primary full" type="submit">เข้าสู่ Simulator →</button>
+      <p class="error-text" id="loginError" role="alert"></p>
+      <a class="tiny" href="./index.html">กลับหน้า Dashboard</a>
+    </form>
+    <div class="overlay-card glass hidden" id="errorCard"><div class="brand-big"><span class="brand-icon err">!</span><b id="errorTitle">เกิดข้อผิดพลาด</b></div><p id="errorText"></p><div class="row"><button class="cbtn" onclick="location.reload()">โหลดใหม่</button><a class="cbtn ghost" href="./index.html">กลับ Dashboard</a></div></div>
+  </div>
+
+  <script>
+    // If the module below cannot load (e.g. no internet for the Three.js CDN), show a clear message.
+    setTimeout(function () {
+      if (window.__voltSimBooted) return;
+      var c = document.getElementById('errorCard'); document.getElementById('loadingCard').classList.add('hidden'); c.classList.remove('hidden');
+      document.getElementById('errorTitle').textContent = 'โหลดโมดูล 3D ไม่สำเร็จ';
+      document.getElementById('errorText').textContent = 'ไม่สามารถโหลด Three.js / Firebase SDK จาก CDN ได้ ตรวจสอบอินเทอร์เน็ต และเปิดผ่าน Local Server (python -m http.server 8000) ไม่ใช่ดับเบิลคลิกไฟล์';
+    }, 15000);
+  </script>
+  <script type="module" src="./js/sim/simulator.js"></script>
+</body>
+</html>

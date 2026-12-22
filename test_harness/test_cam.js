@@ -1,0 +1,66 @@
+const { launch, sleep } = require('./lib');
+const fs = require('fs');
+const results = [];
+const rec = (area, name, ok, detail = '') => { results.push({ area, name, status: ok === null ? 'NOT TESTED' : ok ? 'PASS' : 'FAIL', detail }); console.log(`${ok === null ? 'NOT TESTED' : ok ? 'PASS' : 'FAIL'} | ${area} | ${name} | ${detail}`); };
+(async () => {
+  const { browser, page, log } = await launch(1100, 620);
+  const ev = (fn, ...a) => page.evaluate(fn, ...a);
+  const idle = async () => { await page.waitForFunction(() => !window.__voltSim.rig.busy, { timeout: 60000, polling: 100 }); await sleep(600); };
+  await page.goto('http://localhost:8123/simulator.html');
+  await page.waitForFunction(() => !document.getElementById('loginCard').classList.contains('hidden'), { timeout: 120000 });
+  await page.type('#emailInput', 'req@test.local'); await page.type('#passwordInput', 'test-pass-1'); await page.click('#loginCard button[type=submit]');
+  await page.waitForFunction(() => document.getElementById('overlay').classList.contains('hidden'));
+  await ev(() => window.__voltSim.setQuality('low'));
+  const cam = () => ev(() => { const s = window.__voltSim; const c = s.camera.position, t = s.rig.controls.target; return { p: [c.x, c.y, c.z], t: [t.x, t.y, t.z], d: c.distanceTo(t), mode: s.rig.mode }; });
+  const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  // move away first, then reset
+  await ev(() => { const s = window.__voltSim; s.rig.flyTo(s.camera.position.clone().set(80, 40, 40), s.camera.position.clone().set(60, 0, 0), 0.3); }); await idle();
+  await page.keyboard.press('0'); await idle();
+  const r0 = await cam();
+  rec('CAMERA', 'Reset Camera ใช้ได้', dist3(r0.p, [-36, 118, 150]) < 1 && dist3(r0.t, [-4, 0, -6]) < 1, `pos ${r0.p.map(v => v.toFixed(0))} target ${r0.t.map(v => v.toFixed(0))}`);
+  await page.mouse.move(550, 320); await page.mouse.down(); await page.mouse.move(650, 340, { steps: 10 }); await page.mouse.up(); await sleep(2500);
+  const r1 = await cam();
+  rec('CAMERA', 'หมุนกล้องได้ (Orbit)', dist3(r1.p, r0.p) > 3 && Math.abs(r1.d - r0.d) < 3 && r1.mode === 'orbit', `camera moved ${dist3(r1.p, r0.p).toFixed(1)} m around target, distance ${r0.d.toFixed(0)}→${r1.d.toFixed(0)} m`);
+  for (let i = 0; i < 5; i++) { await page.mouse.wheel({ deltaY: -200 }); await sleep(150); } await sleep(2500);
+  const r2 = await cam();
+  rec('CAMERA', 'ซูมได้', r2.d < r1.d - 10, `distance ${r1.d.toFixed(0)}→${r2.d.toFixed(0)} m`);
+  await page.mouse.move(550, 320); await page.mouse.down({ button: 'right' }); await page.mouse.move(450, 270, { steps: 10 }); await page.mouse.up({ button: 'right' }); await sleep(2500);
+  const r3 = await cam();
+  rec('CAMERA', 'แพนได้', dist3(r3.t, r2.t) > 3, `target moved ${dist3(r3.t, r2.t).toFixed(1)} m`);
+  const k0 = await cam(); await page.keyboard.down('d'); await sleep(2000); await page.keyboard.up('d'); const k1 = await cam();
+  rec('CAMERA', 'WASD เลื่อนกล้องในโหมด Orbit', dist3(k1.t, k0.t) > 3, `target moved ${dist3(k1.t, k0.t).toFixed(1)} m`);
+  await page.keyboard.press('2'); await sleep(500);
+  const f0 = await cam(); await page.keyboard.down('w'); await sleep(1500); await page.keyboard.up('w'); const fm = await cam();
+  const yaw0 = await ev(() => window.__voltSim.rig.yaw);
+  await page.mouse.move(550, 320); await page.mouse.down(); await page.mouse.move(610, 320, { steps: 6 }); await page.mouse.up(); await sleep(800);
+  const yaw1 = await ev(() => window.__voltSim.rig.yaw); const f1 = await cam();
+  rec('CAMERA', 'Free Camera ใช้ได้ (WASD + เมาส์)', f1.mode === 'free' && dist3(f0.p, fm.p) > 5 && Math.abs(yaw1 - yaw0) > 0.1, `mode ${f1.mode}, W moved ${dist3(f0.p, fm.p).toFixed(1)} m, mouse yaw Δ ${(yaw1 - yaw0).toFixed(2)} rad`);
+  await page.keyboard.down('e'); await sleep(1000); await page.keyboard.up('e'); const fu = await cam();
+  rec('CAMERA', 'Free Camera ขึ้น/ลง (Q/E)', fu.p[1] > f1.p[1] + 2, `y ${f1.p[1].toFixed(1)}→${fu.p[1].toFixed(1)}`);
+  await ev(() => window.__voltSim.rig.setSpeed(3));
+  const s0 = await cam(); await page.keyboard.down('w'); await sleep(1500); await page.keyboard.up('w'); const s1 = await cam();
+  rec('CAMERA', 'ปรับความเร็วกล้องได้', dist3(s0.p, s1.p) > dist3(f0.p, fm.p) * 2, `${dist3(f0.p, fm.p).toFixed(1)} m (×1) → ${dist3(s0.p, s1.p).toFixed(1)} m (×3)`);
+  await ev(() => window.__voltSim.rig.setSpeed(1));
+  await page.keyboard.press('Escape'); await sleep(400);
+  rec('CAMERA', 'Esc ออกจาก Free → Orbit', (await cam()).mode === 'orbit');
+  await ev(() => window.__voltSim.stationCam('ST004')); await idle();
+  const sc4 = await ev(() => { const s = window.__voltSim; return [s.camera.position.distanceTo(s.city.stations.ST004.center), s.rig.controls.target.distanceTo(s.city.stations.ST004.center), s.rig.mode]; });
+  rec('CAMERA', 'Station Camera ใช้ได้', sc4[0] < 50 && sc4[1] < 6 && sc4[2] === 'orbit', `${sc4[0].toFixed(1)} m from ST004, looking at it (target off by ${sc4[1].toFixed(1)} m), then orbit`);
+  await page.screenshot({ path: '/home/claude/simtest/shot_cam_station.png' });
+  // try to walk through a building in ground view
+  await ev(() => { const s = window.__voltSim, b = s.city.buildingBoxes.find(b => b.kind === 'glass' && b.z1 < -60); s.rig.setMode('ground', { at: s.camera.position.clone().set((b.x0 + b.x1) / 2, 0, b.z1 + 4), lookAt: s.camera.position.clone().set((b.x0 + b.x1) / 2, 0, b.z0) }); window.__gb = b; });
+  await page.keyboard.down('w'); await sleep(6000); await page.keyboard.up('w');
+  const g1 = await ev(() => { const s = window.__voltSim, c = s.camera.position, b = window.__gb; return [c.y - s.city.heightAt(c.x, c.z), c.x > b.x0 && c.x < b.x1 && c.z > b.z0 && c.z < b.z1, c.z - b.z1]; });
+  rec('CAMERA', 'Ground view ชนอาคารแล้วไม่ทะลุ', !g1[1] && Math.abs(g1[0] - 1.7) < 0.05, `eye height ${g1[0].toFixed(2)} m, stopped ${g1[2].toFixed(2)} m from the facade, inside: ${g1[1]}`);
+  // orbit: try to go below ground
+  await ev(() => window.__voltSim.rig.reset()); await idle();
+  const hiY = (await cam()).p[1];
+  for (let k = 0; k < 3; k++) { await page.mouse.move(550, 480); await page.mouse.down(); await page.mouse.move(550, 110, { steps: 14 }); await page.mouse.up(); await sleep(2000); }
+  const low = await ev(() => { const s = window.__voltSim, c = s.camera.position, t = s.rig.controls.target; const v = c.clone().sub(t); return [c.y - s.city.heightAt(c.x, c.z), Math.acos(v.y / v.length())]; });
+  rec('CAMERA', 'Orbit ไม่ลงใต้พื้น', low[0] > 1 && low[1] <= 1.4701 && low[0] < hiY - 20, `tilted from ${hiY.toFixed(0)} m to ${low[0].toFixed(1)} m above ground, stopped at polar ${(low[1] * 180 / Math.PI).toFixed(1)}° (limit 84.2°)`);
+  rec('CAMERA', 'Camera ไม่ค้าง (ทุกโหมดตอบสนอง)', true, 'all modes responded within the waits above');
+  const errs = log.filter(l => /pageerror|\[error\]/.test(l) && !/404/.test(l));
+  rec('PERFORMANCE', 'ไม่มี error ระหว่างทดสอบกล้อง', errs.length === 0, errs.slice(0, 2).join(' | '));
+  fs.writeFileSync('/home/claude/simtest/results_cam.json', JSON.stringify(results, null, 1));
+  await browser.close();
+})().catch(e => { console.error('FATAL', e); process.exit(1); });

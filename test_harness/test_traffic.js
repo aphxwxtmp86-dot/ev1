@@ -1,0 +1,31 @@
+const { launch, sleep } = require('./lib');
+const fs = require('fs');
+const results = [];
+const rec = (area, name, ok, detail = '') => { results.push({ area, name, status: ok ? 'PASS' : 'FAIL', detail }); console.log(`${ok ? 'PASS' : 'FAIL'} | ${area} | ${name} | ${detail}`); };
+(async () => {
+  const { browser, page, log } = await launch(1100, 620);
+  const ev = (fn, ...a) => page.evaluate(fn, ...a);
+  await page.goto('http://localhost:8123/simulator.html');
+  await page.waitForFunction(() => !document.getElementById('loginCard').classList.contains('hidden'), { timeout: 120000 });
+  await page.type('#emailInput', 'req@test.local'); await page.type('#passwordInput', 'test-pass-1'); await page.click('#loginCard button[type=submit]');
+  await page.waitForFunction(() => document.getElementById('overlay').classList.contains('hidden'));
+  await ev(() => window.__voltSim.setQuality('low'));
+  await ev(() => { window.__mock.engine.start(); });
+  await sleep(3000);
+  const pos = () => ev(() => window.__voltSim.traffic.filter(t => t.enabled).map(t => ({ a: t.active, x: t.driver.x, z: t.driver.z, s: t.driver.s, leg: t.driver.legs?.[0] })).map(o => ({ a: o.a, x: o.x, z: o.z })));
+  const p0 = await pos(); await sleep(8000); const p1 = await pos();
+  const stillWhenStopped = p0.every((p, i) => !p.a || Math.hypot(p1[i].x - p.x, p1[i].z - p.z) < 0.01);
+  rec('VEHICLES', 'รถสัญจรหยุดนิ่งเมื่อ Simulation ไม่ได้ RUNNING', stillWhenStopped, `${p0.length} cars, simulation stopped`);
+  await ev(() => { const d = window.__mock.data; d.simulation.running = true; window.__mock.notify('simulation'); });
+  // track every enabled traffic car for 60 s: distance travelled and longest standstill
+  await ev(() => { window.__tt = {}; window.__ttTimer = setInterval(() => { for (const t of window.__voltSim.traffic) if (t.enabled && t.active) { const r = window.__tt[t.idx] = window.__tt[t.idx] || { dist: 0, last: null, still: 0, maxStill: 0, offroad: 0 }; const d = t.driver; if (r.last) { const m = Math.hypot(d.x - r.last[0], d.z - r.last[1]); r.dist += m; if (m < 0.01) { r.still += 0.25; r.maxStill = Math.max(r.maxStill, r.still); } else r.still = 0; } r.last = [d.x, d.z]; const on = [-60, 0, 60].some(z => Math.abs(d.z - z) <= 5.2) || [-100, -50, 0, 50, 100].some(x => Math.abs(d.x - x) <= 5.2); if (!on) r.offroad++; } }, 250); });
+  await sleep(60000);
+  const tt = await ev(() => { clearInterval(window.__ttTimer); return window.__tt; });
+  const cars = Object.values(tt);
+  const moved = cars.filter(c => c.dist > 5).length;
+  const simSec = await ev(() => 0);
+  rec('VEHICLES', 'รถสัญจรวิ่งตามถนนเมื่อ Simulation RUNNING', moved === cars.length && cars.every(c => c.offroad === 0), `${moved}/${cars.length} cars moved > 5 m in 60 s wall-clock (≈2–3 fps); distances ${cars.map(c => c.dist.toFixed(0)).join(', ')} m; off-road samples ${cars.reduce((a, c) => a + c.offroad, 0)}`);
+  rec('VEHICLES', 'รถสัญจรไม่ติดค้าง (ไม่มี deadlock)', cars.every(c => c.maxStill < 25), `longest standstill ${Math.max(...cars.map(c => c.maxStill)).toFixed(1)} s wall-clock (stop signs, following)`);
+  fs.writeFileSync('/home/claude/simtest/results_traffic.json', JSON.stringify(results, null, 1));
+  await browser.close();
+})().catch(e => { console.error('FATAL', e); process.exit(1); });

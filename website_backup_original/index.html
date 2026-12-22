@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#07111f" />
+  <meta name="description" content="VoltCity — EV charging city digital twin" />
+  <title>VoltCity | Digital Twin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="loginView" class="login-view">
+    <div class="login-art">
+      <div class="login-orbit orbit-a"></div><div class="login-orbit orbit-b"></div>
+      <div class="login-mark"><span class="bolt">ϟ</span></div>
+      <p class="eyebrow">DIGITAL TWIN PLATFORM</p>
+      <h1>VoltCity</h1>
+      <p class="login-copy">เมืองจำลองสถานีชาร์จรถยนต์ไฟฟ้า<br>ติดตามพลังงานและสถานะจากข้อมูลจริงในระบบจำลอง</p>
+      <div class="login-mini-stats"><span>06 Stations</span><i></i><span>12 Connectors</span><i></i><span>05 Vehicles</span></div>
+    </div>
+    <form id="loginForm" class="login-card">
+      <div class="brand-small"><span class="brand-icon">ϟ</span><span>VOLTCITY <b>CONTROL</b></span></div>
+      <h2>เข้าสู่ระบบ</h2>
+      <p class="muted">ใช้บัญชี Firebase ที่ได้รับอนุญาต</p>
+      <label for="emailInput">อีเมล</label>
+      <input id="emailInput" type="email" autocomplete="username" required placeholder="name@example.com" />
+      <label for="passwordInput">รหัสผ่าน</label>
+      <input id="passwordInput" type="password" autocomplete="current-password" required placeholder="••••••••••" />
+      <button class="btn btn-primary full" type="submit">เข้าสู่ VoltCity <span>→</span></button>
+      <p id="loginError" class="error-text" role="alert"></p>
+      <p class="tiny muted">ระบบนี้ไม่เปิดฐานข้อมูลแบบสาธารณะ ผู้ใช้ต้องมีบัญชีและสิทธิ์ใน Firebase</p>
+    </form>
+  </div>
+
+  <div id="appView" class="app-view hidden">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-icon">ϟ</span><div><b>VOLTCITY</b><small>CONTROL CENTER</small></div></div>
+      <div class="side-label">WORKSPACE</div>
+      <nav class="nav-list">
+        <button class="nav-item active" data-page="dashboard"><span>◫</span> ภาพรวมเมือง</button>
+        <button class="nav-item" data-page="stations"><span>▦</span> สถานีชาร์จ</button>
+        <button class="nav-item" data-page="energy"><span>ϟ</span> จัดการพลังงาน</button>
+        <button class="nav-item" data-page="vehicles"><span>▱</span> ยานยนต์</button>
+        <button class="nav-item" data-page="logs"><span>≋</span> ประวัติกิจกรรม</button>
+        <button class="nav-item" data-page="scenario"><span>◉</span> สถานการณ์จำลอง</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="processor-card"><span class="pulse-dot"></span><div><b>MIT Engine</b><small id="engineStatusText">รอการเชื่อมต่อ</small></div></div>
+        <button id="signOutBtn" class="signout-btn">ออกจากระบบ ↗</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div><p class="eyebrow" id="pageEyebrow">CITY OPERATIONS / LIVE VIEW</p><h1 id="pageTitle">ภาพรวมเมือง</h1></div>
+        <div class="top-actions">
+          <div class="connection-pill" id="connectionPill"><span></span><b id="connectionText">กำลังเชื่อมต่อ</b></div>
+          <div class="user-chip"><div class="avatar">VC</div><div><b id="userEmail">ผู้ใช้งาน</b><small id="userRole">requester</small></div></div>
+        </div>
+      </header>
+
+      <section id="page-dashboard" class="page active">
+        <div class="metric-grid">
+          <article class="metric-card"><div class="metric-head"><span>กำลังไฟที่จ่ายอยู่</span><span class="metric-symbol cyan">ϟ</span></div><strong id="metricPower">0.0 <small>kW</small></strong><div class="metric-foot"><span id="metricPowerSub">จาก 570 kW ที่ใช้งานได้</span><span class="mini-tag">LIVE</span></div></article>
+          <article class="metric-card"><div class="metric-head"><span>พลังงานสะสม</span><span class="metric-symbol violet">◌</span></div><strong id="metricEnergy">0.00 <small>kWh</small></strong><div class="metric-foot"><span>พลังงานที่ส่งให้รถทั้งหมด</span><span class="metric-neutral">TOTAL</span></div></article>
+          <article class="metric-card"><div class="metric-head"><span>สถานีที่กำลังทำงาน</span><span class="metric-symbol green">▦</span></div><strong id="metricStations">0 <small>/ 6</small></strong><div class="metric-foot"><span id="metricStationSub">สถานีทั้งหมด</span><span class="metric-neutral">STATIONS</span></div></article>
+          <article class="metric-card"><div class="metric-head"><span>หัวชาร์จที่ใช้งาน</span><span class="metric-symbol orange">⌁</span></div><strong id="metricConnectors">0 <small>/ 12</small></strong><div class="metric-foot"><span id="metricVehiclesSub">รถกำลังชาร์จ 0 คัน</span><span class="metric-neutral">CONNECTORS</span></div></article>
+        </div>
+
+        <div class="dashboard-layout">
+          <article class="panel city-panel">
+            <div class="panel-heading"><div><p class="eyebrow">3D DIGITAL TWIN</p><h2>VoltCity Isometric</h2></div><div class="scene-legend"><span><i class="legend-dot active-dot"></i> กำลังชาร์จ</span><span><i class="legend-dot idle-dot"></i> ว่าง</span></div></div>
+            <div id="cityCanvas" class="city-canvas"><div class="scene-loading" id="sceneLoading">กำลังสร้างเมือง 3 มิติ…</div></div>
+            <div class="scene-footer"><span>เลือกสถานีบนเมืองเพื่อดูรายละเอียด</span><span id="sceneClock">Simulation time —</span></div>
+          </article>
+          <div class="right-stack">
+            <article class="panel simulation-panel">
+              <div class="panel-heading"><div><p class="eyebrow">SIMULATION CONTROL</p><h2>สถานะการจำลอง</h2></div><span id="simBadge" class="status-badge stopped">STOPPED</span></div>
+              <div class="sim-readout"><strong id="simTime">00:00:00</strong><span id="simScenario">Scenario: normal</span></div>
+              <div class="control-buttons"><button class="btn btn-primary" data-command="RESUME_SIMULATION">▶ เริ่ม / ทำต่อ</button><button class="btn btn-soft" data-command="PAUSE_SIMULATION">Ⅱ หยุดชั่วคราว</button><button class="btn btn-ghost" data-command="RESET_SIMULATION">↺ Reset</button></div>
+              <p class="tiny muted">คำสั่งจะถูกส่งให้ MIT App Inventor ตรวจสอบก่อนเปลี่ยนสถานะ</p>
+            </article>
+            <article class="panel live-panel">
+              <div class="panel-heading"><div><p class="eyebrow">LIVE DATA</p><h2>กำลังไฟรายสถานี</h2></div><span class="live-indicator">● LIVE</span></div>
+              <div id="stationPowerList" class="station-power-list"><p class="muted">รอข้อมูลจาก Firebase…</p></div>
+            </article>
+          </div>
+        </div>
+        <div class="lower-grid">
+          <article class="panel"><div class="panel-heading"><div><p class="eyebrow">SELECTED STATION</p><h2>รายละเอียดสถานี</h2></div><span id="selectedStationStatus" class="status-badge neutral">ยังไม่เลือก</span></div><div id="stationDetail" class="station-detail-empty">คลิกสถานีจากเมือง 3 มิติเพื่อดูข้อมูล</div></article>
+          <article class="panel"><div class="panel-heading"><div><p class="eyebrow">FLEET OVERVIEW</p><h2>ยานยนต์ในระบบ</h2></div><button class="text-button" data-goto="vehicles">ดูทั้งหมด →</button></div><div id="vehicleMiniList" class="vehicle-mini-list"></div></article>
+        </div>
+        <article class="panel alerts-panel"><div class="panel-heading"><div><p class="eyebrow">SYSTEM ALERTS</p><h2>การแจ้งเตือน</h2></div><span class="data-stamp">จาก MIT Engine</span></div><div id="alertsList" class="alerts-list"><p class="muted">ยังไม่มีการแจ้งเตือน</p></div></article>
+      </section>
+
+      <section id="page-stations" class="page"><div class="section-intro"><div><p class="muted">สถานีทั้งหมด 6 แห่ง และหัวชาร์จ 12 หัว</p></div><span class="data-stamp" id="stationsStamp">รอข้อมูล</span></div><div id="stationsGrid" class="stations-grid"></div></section>
+      <section id="page-energy" class="page">
+        <div class="metric-grid energy-metrics"><article class="metric-card"><div class="metric-head"><span>City Power Limit</span><span class="metric-symbol cyan">ϟ</span></div><strong id="energyCityLimit">600 <small>kW</small></strong><div class="metric-foot"><span>ขีดจำกัดกำลังไฟเมือง</span></div></article><article class="metric-card"><div class="metric-head"><span>Reserve Power</span><span class="metric-symbol orange">◒</span></div><strong id="energyReserve">5 <small>%</small></strong><div class="metric-foot"><span>กำลังไฟสำรอง</span></div></article><article class="metric-card"><div class="metric-head"><span>Usable Power</span><span class="metric-symbol green">⌁</span></div><strong id="energyUsable">570 <small>kW</small></strong><div class="metric-foot"><span>กำลังไฟสูงสุดที่อนุญาตให้จ่าย</span></div></article></div>
+        <div class="energy-layout"><article class="panel"><div class="panel-heading"><div><p class="eyebrow">CITY LOAD</p><h2>การใช้กำลังไฟรวม</h2></div><span id="cityLoadPercent" class="load-percent">0%</span></div><div class="big-load"><strong id="cityLoadKW">0.0</strong><span>kW / <b id="cityUsableInline">570</b> kW</span></div><div class="load-track"><div id="cityLoadBar" class="load-fill"></div></div><div class="reserve-note">ระบบจะกันกำลังไฟสำรองตาม Reserve Power และไม่จัดสรรเกิน City Power Limit</div></article>
+        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">CONFIGURATION REQUEST</p><h2>ขอเปลี่ยน City Power Limit</h2></div></div><form id="limitForm" class="limit-form"><label for="cityLimitInput">City Power Limit (kW)</label><input id="cityLimitInput" type="number" min="50" max="5000" step="10" value="600" required/><label for="reserveInput">Reserve Power (%)</label><div class="input-row"><input id="reserveInput" type="number" min="0" max="30" step="1" value="5" required/><button class="btn btn-primary" type="submit">ส่งคำขอ</button></div><p class="tiny muted">MIT จะตรวจสอบค่าและปรับการจัดสรรในรอบประมวลผลถัดไป</p></form></article></div>
+        <article class="panel capacity-settings"><div class="panel-heading"><div><p class="eyebrow">CAPACITY SETTINGS</p><h2>ปรับขีดจำกัดรายสถานีและรายหัวชาร์จ</h2></div></div><div class="capacity-forms"><form id="stationCapacityForm"><label for="stationCapacitySelect">สถานี</label><select id="stationCapacitySelect"></select><label for="stationCapacityInput">Station Maximum Capacity (kW)</label><div class="input-row"><input id="stationCapacityInput" type="number" min="1" max="600" step="1" value="120" required/><button class="btn btn-primary" type="submit">ส่งคำขอ</button></div></form><form id="connectorCapacityForm"><label for="connectorCapacitySelect">หัวชาร์จ</label><select id="connectorCapacitySelect"></select><label for="connectorCapacityInput">Connector Maximum Power (kW)</label><div class="input-row"><input id="connectorCapacityInput" type="number" min="1" max="120" step="1" value="60" required/><button class="btn btn-primary" type="submit">ส่งคำขอ</button></div></form></div><p class="tiny muted">MIT จะตรวจสอบขีดจำกัดใหม่และคำนวณ Load Balancing อีกครั้งก่อนบันทึก</p></article>
+        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">STATION ALLOCATION</p><h2>กำลังไฟของแต่ละสถานี</h2></div></div><div id="energyStationRows" class="energy-station-rows"></div></article>
+        <p class="footnote">kW คือกำลังไฟ ณ ขณะหนึ่ง · kWh คือพลังงานสะสมตามเวลา</p>
+      </section>
+      <section id="page-vehicles" class="page"><div class="section-intro"><p class="muted">ข้อมูลรถ แบตเตอรี่ และสถานะหัวชาร์จ</p><span class="data-stamp" id="vehiclesStamp">รอข้อมูล</span></div><div id="vehiclesGrid" class="vehicles-grid"></div></section>
+      <section id="page-logs" class="page"><div class="section-intro"><p class="muted">ประวัติคำสั่งและเหตุการณ์ที่ MIT บันทึก</p><span class="data-stamp" id="logsStamp">รอข้อมูล</span></div><article class="panel"><div id="logsList" class="logs-list"><p class="muted">ยังไม่มีบันทึก</p></div></article></section>
+      <section id="page-scenario" class="page"><div class="scenario-layout"><article class="panel scenario-card"><p class="eyebrow">CURRENT SCENARIO</p><h2 id="scenarioName">Normal Operation</h2><p id="scenarioDescription" class="muted">การทำงานปกติของสถานีชาร์จในเมือง</p><div class="scenario-chip-row"><span class="scenario-chip">6 Stations</span><span class="scenario-chip">12 Connectors</span><span class="scenario-chip">600 kW Limit</span></div></article><article class="panel"><div class="panel-heading"><div><p class="eyebrow">SCENARIO REQUEST</p><h2>เปลี่ยนสถานการณ์</h2></div></div><form id="scenarioForm"><label for="scenarioSelect">เลือกสถานการณ์</label><select id="scenarioSelect"><option value="normal">Normal Operation</option><option value="high_demand">High Demand</option><option value="grid_conservation">Grid Conservation</option></select><button class="btn btn-primary" type="submit">ส่งคำขอสถานการณ์</button><p class="tiny muted">นี่เป็นคำขอเปลี่ยนค่าจำลอง MIT เป็นผู้ตรวจสอบและอัปเดตสถานะ</p></form></article></div>
+      <article class="panel fleet-ops"><div class="panel-heading"><div><p class="eyebrow">FLEET COMMAND REQUEST</p><h2>จัดการการเชื่อมต่อรถกับหัวชาร์จ</h2></div></div><div class="fleet-ops-row"><div><label for="vehicleCommandSelect">ยานยนต์</label><select id="vehicleCommandSelect"></select></div><div><label for="connectorCommandSelect">หัวชาร์จ</label><select id="connectorCommandSelect"></select></div><div class="fleet-ops-buttons"><button id="connectVehicleBtn" class="btn btn-soft" type="button">เชื่อมต่อรถ</button><button id="startChargeBtn" class="btn btn-primary" type="button">เริ่มชาร์จ</button><button id="stopChargeBtn" class="btn btn-ghost" type="button">หยุดชาร์จ</button></div></div><p class="tiny muted">เว็บไซต์ส่งคำขอเท่านั้น การตรวจสอบการจับคู่รถ/หัวชาร์จและการเปลี่ยนสถานะทำใน MIT App Inventor</p></article><article class="panel command-help"><h2>ลำดับการประมวลผล</h2><div class="flow-steps"><span>Website Request</span><b>→</b><span>Firebase commands</span><b>→</b><span>MIT Validation</span><b>→</b><span>Simulation Update</span></div></article></section>
+      <footer class="app-footer"><span>VOLTCITY DIGITAL TWIN</span><span>Simulation by MIT App Inventor · Data by Firebase RTDB</span></footer>
+    </main>
+  </div>
+  <div id="toastHost" class="toast-host" aria-live="polite"></div>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
